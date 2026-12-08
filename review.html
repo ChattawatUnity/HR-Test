@@ -24,16 +24,49 @@
   </main>
 
   <script src="js/config.js"></script>
+  <script src="js/config-salesco.js"></script>
   <script src="js/scoring.js"></script>
   <script src="js/part1.js"></script>
   <script src="js/part2.js"></script>
   <script src="js/part3.js"></script>
   <script src="js/part4.js"></script>
+  <script src="js/sc2.js"></script>
+  <script src="js/sc4.js"></script>
   <script src="js/review.js"></script>
+  <script src="js/review-salesco.js"></script>
+  <!-- แนวคำตอบ Part 4 ของชุด Sales Co: โหลดเฉพาะหน้านี้ ห้ามโหลดใน index.html -->
+  <script src="js/guide-salesco.js"></script>
   <script>
   (function () {
-    const cfg = window.HR_CONFIG;
     const esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+    /* ---------- ชุดข้อสอบ: เลือกจาก testSet ใน JSON ที่วางเข้ามา ----------
+       ผลเก่าที่ไม่มี testSet = ชุด Document แสดงเหมือนเดิมทุกอย่าง */
+    const cfgDoc = window.HR_CONFIG_DOCUMENT || window.HR_CONFIG;
+    const cfgSc = window.HR_CONFIG_SALESCO;
+    const SETS = {
+      document: {
+        cfg: cfgDoc, label: "",
+        summary: raw => HR_REVIEW.summaryHtml(raw.results),
+        nav: () => HR_REVIEW.navHtml(),
+        render: (box, part, raw) => HR_REVIEW.render(box, part, raw, cfgDoc),
+        report: (raw, meta, css) => HR_REVIEW.buildReportHtml(raw, meta, cfgDoc, css),
+        print: (raw, meta) => HR_REVIEW.buildPrintHtml(raw, meta, cfgDoc),
+      },
+      salesco: {
+        cfg: cfgSc, label: (cfgSc && cfgSc.SET_LABEL) || "Sales Coordinator",
+        summary: raw => HR_REVIEW_SC.summaryHtml(raw),
+        nav: () => HR_REVIEW_SC.navHtml(cfgSc),
+        /* guide: true = แสดงแนวคำตอบ Part 4 แบบพับเก็บได้ เฉพาะหน้านี้เท่านั้น
+           (ไฟล์ส่ง LINE และหน้าพิมพ์ไม่มีแนวคำตอบ) */
+        render: (box, part, raw) => HR_REVIEW_SC.render(box, part, raw, cfgSc, { guide: true }),
+        report: (raw, meta, css) => HR_REVIEW_SC.buildReportHtml(raw, meta, cfgSc, css),
+        print: (raw, meta) => HR_REVIEW_SC.buildPrintHtml(raw, meta, cfgSc),
+      },
+    };
+    function setOf(raw) {
+      return (raw.testSet === "salesco" && cfgSc && window.HR_REVIEW_SC) ? SETS.salesco : SETS.document;
+    }
 
     /* รับได้ทั้ง "ทั้งแถว" (คั่นด้วย tab) และ "เฉพาะเซลล์ raw_json" รวมถึงกรณีที่ Sheets ครอบด้วย " และใส่ "" แทน " */
     function parseInput(text) {
@@ -68,30 +101,32 @@
       }
       err.classList.add("hidden");
       const { raw, name, phone, ts } = parsed;
+      const set = setOf(raw);
       const { paste, leave: tab } = HR_REVIEW.violationCounts(raw.violations);
       const when = ts ? new Date(ts).toLocaleString("th-TH") : (raw.startedAt ? new Date(raw.startedAt).toLocaleString("th-TH") : "-");
+      const meta = { name, phone, when };
       document.getElementById("result").innerHTML = `
         <div class="card">
-          <h2>${esc(name) || "ผู้สมัคร"} ${phone ? `<span class="muted" style="font-weight:400">โทร ${esc(phone)}</span>` : ""}</h2>
+          <h2>${esc(name) || "ผู้สมัคร"} ${phone ? `<span class="muted" style="font-weight:400">โทร ${esc(phone)}</span>` : ""}${set.label ? ` <span class="set-chip">${esc(set.label)}</span>` : ""}</h2>
           <p class="muted" style="margin-top:-6px">ทำแบบทดสอบเมื่อ ${esc(when)} · พยายามคัดลอก/วาง ${paste} ครั้ง · ออกนอกหน้าจอ ${tab} ครั้ง
             ${raw.key ? "" : " · <b>ผลนี้บันทึกก่อนมีการเก็บเฉลย ระบบใช้ข้อสอบปัจจุบันแสดงเทียบ ถ้าแก้ข้อสอบไปแล้วอาจไม่ตรง</b>"}</p>
-          ${HR_REVIEW.summaryHtml(raw.results)}
+          ${set.summary(raw)}
           <div style="margin-top:18px">
             <button class="btn btn-primary btn-inline" id="print-report">พิมพ์ผล (A4)</button>
             <button class="btn btn-secondary btn-inline" id="download-report" style="margin-left:6px">ดาวน์โหลดไฟล์ผล (ส่ง LINE)</button>
           </div>
           <h3 style="margin-top:22px">ดูรายละเอียดคำตอบ</h3>
-          <div class="review-nav">${HR_REVIEW.navHtml()}</div>
+          <div class="review-nav">${set.nav()}</div>
         </div>`;
       document.getElementById("review").innerHTML = "";
       document.querySelectorAll("[data-review]").forEach(btn => btn.addEventListener("click", () => {
         document.querySelectorAll("[data-review]").forEach(x => x.classList.toggle("active", x === btn));
-        HR_REVIEW.render(document.getElementById("review"), btn.dataset.review, raw, cfg);
+        set.render(document.getElementById("review"), btn.dataset.review, raw);
         document.getElementById("review").scrollIntoView({ behavior: "smooth" });
       }));
-      document.getElementById("download-report").addEventListener("click", () => downloadReport(raw, { name, phone, when }));
-      document.getElementById("print-report").addEventListener("click", () => printReport(raw, { name, phone, when }));
-      document.querySelector('[data-review="part1"]').click();
+      document.getElementById("download-report").addEventListener("click", () => downloadReport(raw, meta, set));
+      document.getElementById("print-report").addEventListener("click", () => printReport(raw, meta, set));
+      document.querySelector("[data-review]").click();   /* part แรกตามลำดับของชุดนั้น */
     }
 
     /* CSS ของหน้านี้ทั้งหมด เพื่อฝังลงในไฟล์ผล */
@@ -104,18 +139,18 @@
     }
 
     /* พิมพ์ผ่าน iframe ที่ซ่อนไว้ หน้าเว็บนี้ไม่เปลี่ยน */
-    function printReport(raw, meta) {
+    function printReport(raw, meta, set) {
       const old = document.getElementById("print-frame"); if (old) old.remove();
       const f = document.createElement("iframe");
       f.id = "print-frame";
       f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
       document.body.appendChild(f);
       f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); };
-      f.srcdoc = HR_REVIEW.buildPrintHtml(raw, meta, cfg);
+      f.srcdoc = set.print(raw, meta);
     }
 
-    function downloadReport(raw, meta) {
-      const html = HR_REVIEW.buildReportHtml(raw, meta, cfg, pageCss());
+    function downloadReport(raw, meta, set) {
+      const html = set.report(raw, meta, pageCss());
       const day = (raw.finishedAt || raw.startedAt || new Date().toISOString()).slice(0, 10);
       const safeName = (meta.name || "ผู้สมัคร").replace(/[\\/:*?"<>|\s]+/g, "_");
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });

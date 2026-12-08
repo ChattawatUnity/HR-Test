@@ -1,8 +1,10 @@
 /* App : state machine / timer / anti-cheat / submit */
 (function () {
   const cfg = window.HR_CONFIG;
-  const ORDER = ["part1", "part2", "part3", "part4"];
-  const STORAGE_KEY = "hrtest-state-v1";
+  const ORDER = cfg.ORDER || ["part1", "part2", "part3", "part4"];
+  /* แยก state ของแต่ละชุดข้อสอบ ไม่ให้ปนกัน (ชุด Document ไม่มี TEST_SET จึงใช้คีย์เดิม) */
+  const STORAGE_KEY = "hrtest-state-v1" + (cfg.TEST_SET ? "-" + cfg.TEST_SET : "");
+  const pasteAllowed = partId => !!(partId && cfg.ALLOW_PASTE && cfg.ALLOW_PASTE[partId]);
   const app = document.getElementById("app");
   const timerEl = document.getElementById("timer");
   const timerVal = document.getElementById("timer-value");
@@ -36,11 +38,15 @@
   }
   ["paste", "copy", "cut", "drop"].forEach(evt => {
     document.addEventListener(evt, e => {
-      if (currentPartId()) { e.preventDefault(); logViolation(evt); }
+      const part = currentPartId();
+      if (!part) return;
+      /* part ที่อนุญาต: ไม่บล็อก บันทึกเฉพาะการวาง เป็นข้อมูลประกอบ (ไม่นับเป็นการฝ่าฝืน) */
+      if (pasteAllowed(part)) { if (evt === "paste") logViolation("paste-allowed"); return; }
+      e.preventDefault(); logViolation(evt);
     }, true);
   });
-  document.addEventListener("contextmenu", e => { if (currentPartId()) e.preventDefault(); }, true);
-  document.addEventListener("dragstart", e => { if (currentPartId()) e.preventDefault(); }, true);
+  document.addEventListener("contextmenu", e => { const p = currentPartId(); if (p && !pasteAllowed(p)) e.preventDefault(); }, true);
+  document.addEventListener("dragstart", e => { const p = currentPartId(); if (p && !pasteAllowed(p)) e.preventDefault(); }, true);
   document.addEventListener("visibilitychange", () => { if (document.hidden) logViolation("tab-switch"); });
   window.addEventListener("blur", () => logViolation("window-blur"));
   window.addEventListener("beforeunload", e => {
@@ -122,6 +128,10 @@
   window.addEventListener("resize", updateFsBtn);
 
   /* ---------- views ---------- */
+  function pasteNote() {
+    const allowed = ORDER.map((p, i) => pasteAllowed(p) ? `Part ${i + 1}` : null).filter(Boolean);
+    return allowed.length ? `ระบบปิดการคัดลอก-วางข้อความ <b>ยกเว้น ${allowed.join(" และ ")}</b>` : "ระบบปิดการคัดลอก-วางข้อความ";
+  }
   function renderRegister() {
     hideTimer();
     app.innerHTML = `
@@ -131,7 +141,7 @@
           <li>มีทั้งหมด 4 ส่วน ทำเรียงตามลำดับ <b>เมื่อส่งแล้วจะย้อนกลับไปแก้ไม่ได้</b></li>
           <li>แต่ละส่วนมีเวลาจำกัด เริ่มจับเวลาเมื่อกด "เริ่ม" และ<b>ส่งอัตโนมัติเมื่อหมดเวลา</b></li>
           <li><b>อ่านคำสั่งของแต่ละส่วนให้ครบก่อนกด "เริ่ม"</b></li>
-          <li>ระบบปิดการคัดลอก-วางข้อความ</li>
+          <li>${pasteNote()}</li>
         </ul>
       </div>
       <div class="card">
@@ -261,10 +271,11 @@
   function buildPayload() {
     return {
       raw: {
+        testSet: cfg.TEST_SET || "document",
         candidate: state.candidate, startedAt: state.startedAt, finishedAt: new Date().toISOString(),
         answers: state.answers, results: state.results, violations: state.violations, userAgent: navigator.userAgent,
         /* เก็บเฉลย ณ ตอนสอบ ไว้ให้หน้า review.html แสดงผลถูกแม้แก้ข้อสอบภายหลัง */
-        key: HR_REVIEW.snapshotKey(cfg),
+        key: cfg.TEST_SET === "salesco" ? HR_REVIEW_SC.snapshotKey(cfg) : HR_REVIEW.snapshotKey(cfg),
       },
     };
   }
@@ -299,6 +310,9 @@
   }
 
   function render() {
+    /* ชุดที่มี part กว้าง (sc2/part3) อาจทิ้ง class ไว้ถ้าออกจาก part กลางคัน */
+    const cont = document.querySelector(".container");
+    if (cont) cont.classList.remove("wide", "p3");
     updateFsBtn();
     const s = state.stage;
     if (s === "register") return renderRegister();
