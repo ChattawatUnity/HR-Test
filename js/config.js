@@ -15,11 +15,11 @@ window.HR_CONFIG = {
     part4: 5 * 60,
   },
 
-  /* ---------------- Part 1 : พิมพ์ภาษาไทย ---------------- */
+  /* ---------------- Part 1 : พิมพ์ภาษาอังกฤษ ---------------- */
   PART1_TEXT:
-"เรียนคุณลูกค้า ทางบริษัทขอแจ้งข้อมูลสำหรับ SAHA FARMS CO., LTD. " +
-"โหลดขึ้นเรือ SATSUKI V.096N จาก BANGKOK ไปยัง OSAKA, JAPAN " +
-"กรุณาตรวจสอบรายละเอียดและแจ้งกลับภายในวันที่ 12/05/2025 ก่อน 17.00 น.",
+"Dear Valued Customer, the details of booking UNT0123 are now available. " +
+"The vessel is SATSUKI V.096N from BANGKOK, THAILAND to OSAKA, JAPAN. " +
+"Kindly check and reply to confirm by 12/05/2027 before 17:00 hrs.",
 
   /* ---------------- Part 2 : อีเมลภาษาอังกฤษ ---------------- */
   PART2: {
